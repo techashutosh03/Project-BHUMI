@@ -30,7 +30,13 @@ app.use(
       // Same-origin / server-to-server requests have no Origin header.
       if (!origin) return callback(null, true);
       if (env.corsOrigins.includes(origin)) return callback(null, true);
-      return callback(new Error(`Origin not allowed by CORS: ${origin}`));
+
+      // A rejected origin is a client mistake, not a server fault. Tagging the
+      // error with 403 keeps it out of the 500 path (and out of the stack-trace
+      // branch) while still surfacing a clear message.
+      const err = new Error(`Origin not allowed by CORS: ${origin}`);
+      err.statusCode = 403;
+      return callback(err);
     },
     credentials: true,
   }),

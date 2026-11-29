@@ -1,7 +1,7 @@
 {
   "name": "bhumi-backend",
   "version": "0.1.0",
-  "description": "B.H.U.M.I. Backend — Blockchain Hosted Unified Mutation Infrastructure REST API",
+  "description": "B.H.U.M.I. Backend \u2014 Blockchain Hosted Unified Mutation Infrastructure REST API",
   "private": true,
   "type": "commonjs",
   "main": "server.js",
@@ -11,6 +11,9 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
+    "test": "node --test \"tests/unit/*.test.js\"",
+    "test:watch": "node --test --watch \"tests/unit/*.test.js\"",
+    "test:all": "node --test \"tests/**/*.test.js\"",
     "prisma:generate": "prisma generate",
     "prisma:validate": "prisma validate"
   },

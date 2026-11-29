@@ -61,7 +61,9 @@ assertRequired();
 const env = Object.freeze({
   nodeEnv: process.env.NODE_ENV || 'development',
   isProduction,
-  isDevelopment: (process.env.NODE_ENV || 'development') !== 'production',
+  // Only "development" gets the stack traces. `test` must behave like
+  // production here, otherwise the error-handler contract cannot be asserted.
+  isDevelopment: (process.env.NODE_ENV || 'development') === 'development',
 
   port: Number.parseInt(process.env.PORT || '5000', 10),
 

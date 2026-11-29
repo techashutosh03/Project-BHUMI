@@ -200,3 +200,44 @@ runs `migrate dev`, `migrate reset`, or `db push`. Migration application is a hu
 `project_docs/assets/backend-flow-diagram.png` is the owner-supplied data-flow diagram
 (`image-1.png`). It is referenced for orientation only; where it conflicts with
 `Rules.md` / `Backend_Roadmap.md`, those documents win.
+
+---
+
+## D-011 — Backend tests use Node's built-in runner
+
+**Date:** 2026-11-29
+**Status:** Accepted
+**Supersedes:** nothing
+
+### Context
+
+`Architecture.md` §40 mandates a testing architecture (unit, smart-contract,
+integration, failure tests). `Rules.md` §4 locks the technology stack and
+forbids introducing unapproved libraries. It names no test framework, and the
+banned list does not mention any.
+
+### Decision
+
+Backend tests use `node:test` + `node:assert/strict`, both built into Node 22.
+No new dependency is added.
+
+`tests/helpers/env.js` swaps `src/config/db.js` for an in-memory Prisma double
+via a `Module._load` hook, so the suite runs without PostgreSQL and without
+`prisma generate`. Production code is untouched; the swap only activates when a
+file under `Backend/tests/**` is the entry point.
+
+### Consequences
+
+- `npm test` runs the unit suites; `npm run test:all` adds integration.
+- Integration tests boot the real Express app, so routing, middleware,
+  validation, error handling and hashing are exercised for real.
+- If a test accidentally reaches the database, the stub rejects with code
+  `STUB_DB_CALLED` rather than silently passing.
+- Adding Jest/Vitest/Supertest later would require amending `Rules.md` §4.
+
+### Rejected alternatives
+
+- **Jest / Vitest / Supertest** — a new dependency against a locked stack, for
+  no capability `node:test` lacks here.
+- **A live PostgreSQL in CI** — not available; would make `npm test` unusable
+  for anyone without a database.

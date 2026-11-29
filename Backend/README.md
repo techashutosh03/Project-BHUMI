@@ -43,6 +43,33 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
 ---
 
+## Testing
+
+```bash
+npm test          # unit suites (75 assertions, no database needed)
+npm run test:all  # unit + integration (96 assertions)
+```
+
+Tests use Node's built-in `node:test` runner — no Jest, Vitest or Supertest, so
+no new dependencies and nothing that could drift from the locked stack.
+`tests/helpers/env.js` substitutes `src/config/db.js` with an in-memory Prisma
+double, so the whole suite runs without PostgreSQL or a generated client.
+
+| Suite | Covers |
+|---|---|
+| `tests/unit/crypto.test.js` | AES-256-GCM round-trip, tamper rejection, SHA-256 byte-exactness, D-004 |
+| `tests/unit/khasra.test.js` | Subdivision sequence, nesting, area math, gap-safety |
+| `tests/unit/jwt.test.js` | Issue/verify, tamper, expiry, `alg:none` rejection |
+| `tests/unit/payment.test.js` | 7.5% royalty, `paymentHash` determinism, failure paths |
+| `tests/unit/rbac.test.js` | `protect` + `authorizeRoles`, role escalation blocked |
+| `tests/integration/api.test.js` | Real HTTP: health, 404, CORS, error shape, RBAC matrix, validation |
+
+Mapped to `Architecture.md` §40 (Testing Architecture): unit, failure, and
+API boundary tests. Smart-contract tests remain outstanding — see
+`contracts/README.md`.
+
+---
+
 ## API surface
 
 ### Public
