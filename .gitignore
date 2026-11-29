@@ -1,0 +1,81 @@
+# =============================================================================
+# B.H.U.M.I. — Repository root ignore rules
+# =============================================================================
+# Backend/.gitignore holds the backend-specific rules. This file covers the
+# whole repository.
+
+# --- Dependencies -------------------------------------------------------------
+node_modules/
+.pnp
+.pnp.js
+
+# --- Environment / secrets — NEVER commit -------------------------------------
+.env
+.env.local
+.env.*.local
+.env.production
+**/.env
+!**/.env.example
+
+# --- Build output -------------------------------------------------------------
+dist/
+build/
+out/
+.next/
+.nuxt/
+.svelte-kit/
+.vite/
+.turbo/
+
+# --- Blockchain ---------------------------------------------------------------
+contracts/artifacts/
+contracts/cache/
+contracts/typechain-types/
+contracts/node_modules/
+cache/
+artifacts/
+typechain-types/
+*.abi
+coverage.json
+
+# --- Prisma -------------------------------------------------------------------
+*.db
+*.db-journal
+**/prisma/*.db
+**/prisma/*.db-journal
+
+# --- Logs ---------------------------------------------------------------------
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# --- Testing / coverage -------------------------------------------------------
+coverage/
+.nyc_output/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# --- OS / editor --------------------------------------------------------------
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# --- Uploads / temporary files ------------------------------------------------
+uploads/
+temp/
+tmp/
+*.tmp
+
+# --- Python (docs tooling only) -----------------------------------------------
+__pycache__/
+*.py[cod]
+.venv/
+venv/

@@ -24,9 +24,15 @@
   "license": "ISC",
   "dependencies": {
     "@prisma/client": "6.19.3",
+    "bcryptjs": "^2.4.3",
     "cors": "2.8.5",
     "dotenv": "16.4.7",
-    "express": "4.21.2"
+    "ethers": "^6.13.4",
+    "express": "4.21.2",
+    "google-auth-library": "^9.15.0",
+    "jsonwebtoken": "^9.0.2",
+    "multer": "^2.0.2",
+    "nodemailer": "^6.9.16"
   },
   "devDependencies": {
     "prisma": "6.19.3"

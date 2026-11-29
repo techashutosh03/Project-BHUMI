@@ -9,8 +9,14 @@
 //   * Only the Database Lead runs `prisma migrate dev`. Everyone else runs
 //     `prisma generate` after pulling.
 //
-// PHASE 0 (this file): base `Role` enum + `User` model only.
-// Everything else arrives in Phases 1–6.
+// Phase map:
+//   Phase 0 — Role enum + User
+//   Phase 1 — auth/reset fields on User
+//   Phase 2 — DocumentType enum + Document
+//   Phase 3 — AppointmentStatus enum + Property + Appointment
+//   Phase 4 — VerificationLog
+//   Phase 5 — PaymentStatus enum + Payment
+//   Phase 6 — BlockchainRecord (+ additive status/event support, see D-002)
 // =============================================================================
 
 generator client {
@@ -32,24 +38,303 @@ enum Role {
 }
 
 // -----------------------------------------------------------------------------
-// User — Phase 0 baseline (email/password identity for all three roles).
-//
-// Phase 1 will ADD the following optional fields (additive only):
-//   password String?            (made optional for Google OAuth citizens)
-//   googleId String? @unique
-//   phone String?
-//   resetPasswordToken String?
-//   resetPasswordExpiry DateTime?
-//   isActive Boolean @default(true)
+// User
+//   Phase 0 — id/email/password/name/role/createdAt/updatedAt
+//   Phase 1 — additive: password becomes optional (Google OAuth citizens),
+//             googleId, phone, resetPasswordToken, resetPasswordExpiry, isActive
 // -----------------------------------------------------------------------------
 model User {
-  id        String   @id @default(uuid())
-  email     String   @unique
-  password  String
-  name      String
-  role      Role     @default(CITIZEN)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id                  String    @id @default(uuid())
+  email               String    @unique
+  password            String?
+  name                String
+  role                Role      @default(CITIZEN)
+  googleId            String?   @unique
+  phone               String?
+  resetPasswordToken  String?
+  resetPasswordExpiry DateTime?
+  isActive            Boolean   @default(true)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
   @@map("users")
+}
+
+// =============================================================================
+// Phase 2 — Cryptography Engine & IPFS Document Storage
+// =============================================================================
+
+// -----------------------------------------------------------------------------
+// DocumentType — exact values from Backend_Roadmap.md Phase 2.
+// -----------------------------------------------------------------------------
+enum DocumentType {
+  AADHAAR
+  PAN
+  KHASRA_DOC
+  PROPERTY_IMAGE
+  BUYER_IMAGE
+  CHATUR_SEEMA
+  WITNESS_DOC
+  GENERATED_KHASRA
+}
+
+// -----------------------------------------------------------------------------
+// Document
+//
+// Stores metadata only. The raw file lives on IPFS (Pinata); the CID is stored
+// AES-256-GCM encrypted (`iv:authTag:encryptedHex`), never in plaintext
+// (Rules.md §7.3). `docHash` is the SHA-256 hex digest of the exact raw file
+// buffer and is the value anchored on-chain in Phase 6.
+//
+// NOTE (D-004): SHA-256 is applied to the file buffer ONLY — never to the CID.
+// -----------------------------------------------------------------------------
+model Document {
+  id             String        @id @default(uuid())
+  docType        DocumentType
+  fileName       String
+  mimeType       String
+  encryptedCid   String        @db.Text
+  docHash        String
+  uploadedById   String
+  appointmentId  String?
+  createdAt      DateTime      @default(now())
+
+  uploadedBy     User          @relation(fields: [uploadedById], references: [id])
+  appointment    Appointment?  @relation(fields: [appointmentId], references: [id])
+
+  @@index([uploadedById])
+  @@index([appointmentId])
+  @@map("documents")
+}
+
+// =============================================================================
+// Phase 3 — Citizen Portal: Properties, Appointments, Document Submission
+// =============================================================================
+
+// -----------------------------------------------------------------------------
+// AppointmentStatus — the business state machine. Order must be preserved
+// (Rules.md §9.3). Never skip a stage.
+//
+// PENDING → OFFLINE_VERIFIED → DOCS_VERIFIED → TRANSFER_INITIATED
+//        → KHASRA_GENERATED → PAYMENT_PENDING → PAID → COMPLETED
+// Any stage may transition to REJECTED by the Registrar.
+// -----------------------------------------------------------------------------
+enum AppointmentStatus {
+  PENDING
+  OFFLINE_VERIFIED
+  DOCS_VERIFIED
+  TRANSFER_INITIATED
+  KHASRA_GENERATED
+  PAYMENT_PENDING
+  PAID
+  COMPLETED
+  REJECTED
+}
+
+// -----------------------------------------------------------------------------
+// Property
+//
+// `khasraNumber` is unique. Partial transfers create a child record whose
+// `parentKhasra` points back at the parent Khasra (e.g. 125 -> 125/1).
+// -----------------------------------------------------------------------------
+model Property {
+  id           String       @id @default(uuid())
+  khasraNumber String       @unique
+  parentKhasra String?
+  ownerId      String
+  totalArea    Float
+  areaUnit     String       @default("BIGHA")
+  district     String
+  tehsil       String
+  village      String
+  chaturSeema  Json
+  isActive     Boolean      @default(true)
+  createdAt    DateTime     @default(now())
+
+  owner        User         @relation("PropertyOwner", fields: [ownerId], references: [id])
+  appointments Appointment[]
+
+  @@index([ownerId])
+  @@index([parentKhasra])
+  @@map("properties")
+}
+
+// -----------------------------------------------------------------------------
+// Appointment
+//
+// Created by a CITIZEN. Claimed and processed by a REGISTRAR. This is the
+// spine of the whole workflow.
+// -----------------------------------------------------------------------------
+model Appointment {
+  id               String            @id @default(uuid())
+  buyerId          String
+  sellerName       String
+  sellerAadhaarLast4 String
+  sellerPhone      String
+  sellerId         String?
+  propertyId       String
+  registrarId      String?
+  appointmentDate  DateTime
+  appointmentSlot  String
+  transferArea     Float
+  isPartialTransfer Boolean          @default(false)
+  status           AppointmentStatus @default(PENDING)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  buyer            User              @relation("AppointmentBuyer", fields: [buyerId], references: [id])
+  seller           User?             @relation("AppointmentSeller", fields: [sellerId], references: [id])
+  registrar        User?             @relation("AppointmentRegistrar", fields: [registrarId], references: [id])
+  property         Property          @relation(fields: [propertyId], references: [id])
+  documents        Document[]
+  verificationLog  VerificationLog?
+  payment          Payment?
+  blockchainRecord BlockchainRecord?
+  blockchainEvents BlockchainEvent[]
+
+  @@index([buyerId])
+  @@index([propertyId])
+  @@index([registrarId])
+  @@index([status])
+  @@map("appointments")
+}
+
+// =============================================================================
+// Phase 4 — Registrar Verification Pipeline
+// =============================================================================
+
+// -----------------------------------------------------------------------------
+// VerificationLog — one per appointment (enforced by @unique).
+// Records the four Registrar checklist gates plus signatures and the generated
+// child Khasra number for partial transfers.
+// -----------------------------------------------------------------------------
+model VerificationLog {
+  id                      String      @id @default(uuid())
+  appointmentId           String      @unique
+  registrarId             String
+  offlinePresenceVerified Boolean     @default(false)
+  ekycVerified            Boolean     @default(false)
+  docsVerified            Boolean     @default(false)
+  mapAndChaturSeemaVerified Boolean   @default(false)
+  liveBuyerPhotoCid       String?
+  sellerSignatureHash     String?
+  buyerSignatureHash      String?
+  witnessSignatureHash    String?
+  generatedKhasraNumber   String?
+  remarks                 String?
+  verifiedAt              DateTime    @default(now())
+
+  appointment             Appointment @relation(fields: [appointmentId], references: [id])
+  registrar               User        @relation("VerificationRegistrar", fields: [registrarId], references: [id])
+
+  @@index([registrarId])
+  @@map("verification_logs")
+}
+
+// =============================================================================
+// Phase 5 — Royalty Payment
+// =============================================================================
+
+enum PaymentStatus {
+  INITIATED
+  SUCCESS
+  FAILED
+}
+
+// -----------------------------------------------------------------------------
+// Payment — one per appointment (@unique).
+// `paymentHash` is the SHA-256 of the receipt payload. It is stored off-chain
+// (see D-003) and is NOT written into the smart-contract struct.
+// -----------------------------------------------------------------------------
+model Payment {
+  id               String        @id @default(uuid())
+  appointmentId    String        @unique
+  payerId          String
+  royaltyAmountInr Float
+  gatewayOrderId   String        @unique
+  gatewayPaymentId String?
+  paymentHash      String?
+  status           PaymentStatus @default(INITIATED)
+  paidAt           DateTime?
+  createdAt        DateTime      @default(now())
+
+  appointment      Appointment   @relation(fields: [appointmentId], references: [id])
+  payer            User          @relation("PaymentPayer", fields: [payerId], references: [id])
+
+  @@index([payerId])
+  @@map("payments")
+}
+
+// =============================================================================
+// Phase 6 — Blockchain Anchoring & Event Synchronization
+// =============================================================================
+
+// -----------------------------------------------------------------------------
+// BlockchainSyncStatus — ADDITIVE, not in the roadmap text.
+//
+// Required by Architecture.md §16/§19 and approved in DECISIONS.md D-002, which
+// replaces the roadmap's single atomic write with the event-driven model:
+//
+//   SUBMITTED → PENDING → CONFIRMED → SYNCED
+//                      ↘ FAILED
+//                                  ↘ SYNC_FAILED → (reconciliation) → SYNCED
+// -----------------------------------------------------------------------------
+enum BlockchainSyncStatus {
+  SUBMITTED
+  PENDING
+  CONFIRMED
+  SYNCED
+  FAILED
+  SYNC_FAILED
+}
+
+// -----------------------------------------------------------------------------
+// BlockchainRecord — one per appointment (@unique).
+// `txHash` is unique → prevents duplicate anchoring (Rules.md §8.4).
+// `status` is the additive field from D-002.
+// -----------------------------------------------------------------------------
+model BlockchainRecord {
+  id            String               @id @default(uuid())
+  appointmentId String               @unique
+  khasraNumber  String
+  docHash       String
+  paymentHash   String
+  txHash        String               @unique
+  blockNumber   Int
+  gasUsed       String
+  status        BlockchainSyncStatus @default(SUBMITTED)
+  anchoredAt    DateTime             @default(now())
+  syncedAt      DateTime?
+  failureReason String?
+
+  appointment   Appointment          @relation(fields: [appointmentId], references: [id])
+
+  @@index([khasraNumber])
+  @@index([status])
+  @@map("blockchain_records")
+}
+
+// -----------------------------------------------------------------------------
+// BlockchainEvent — ADDITIVE, not in the roadmap text.
+//
+// Required by Architecture.md §18 (idempotent event processing) and approved in
+// D-002. `UNIQUE(txHash, logIndex)` is the idempotency key from Architecture.md
+// §8.1 — a redelivered event can never create a second ownership projection.
+// -----------------------------------------------------------------------------
+model BlockchainEvent {
+  id            String      @id @default(uuid())
+  txHash        String
+  logIndex      Int
+  eventName     String
+  appointmentId String?
+  payload       Json
+  blockNumber   Int
+  processedAt   DateTime    @default(now())
+
+  appointment   Appointment? @relation(fields: [appointmentId], references: [id])
+
+  @@unique([txHash, logIndex])
+  @@index([appointmentId])
+  @@index([eventName])
+  @@map("blockchain_events")
 }

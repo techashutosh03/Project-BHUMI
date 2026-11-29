@@ -58,12 +58,23 @@ app.get('/api/health', async (req, res) => {
 });
 
 // --- API route mounts (one per phase) ----------------------------------------
-// Phase 1: app.use('/api/auth',      require('./routes/auth.routes'));
-// Phase 3: app.use('/api/citizen',   require('./routes/citizen.routes'));
-// Phase 4: app.use('/api/registrar', require('./routes/registrar.routes'));
-// Phase 5: app.use('/api/payments',  require('./routes/payment.routes'));
-// Phase 6: app.use('/api/verify',    require('./routes/public.routes'));
-// Phase 7: app.use('/api/hq',        require('./routes/hq.routes'));
+// Phase 1 — Authentication, RBAC, Google Sign-In, Forgot Password
+app.use('/api/auth', require('./routes/auth.routes'));
+
+// Phase 3 — Citizen portal: properties, appointments, document upload
+app.use('/api/citizen', require('./routes/citizen.routes'));
+
+// Phase 4/6 — Registrar portal: verification, khasra, final preview, finalize
+app.use('/api/registrar', require('./routes/registrar.routes'));
+
+// Phase 5 — Royalty payments
+app.use('/api/payments', require('./routes/payment.routes'));
+
+// Phase 6 — Public verification (unauthenticated by design)
+app.use('/api/verify', require('./routes/public.routes'));
+
+// Phase 7 — HQ state dashboard
+app.use('/api/hq', require('./routes/hq.routes'));
 
 // --- Terminal middleware -----------------------------------------------------
 app.use(notFound);
